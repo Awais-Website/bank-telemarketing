@@ -1,0 +1,113 @@
+---
+title: "Bank Telemarketing – Insights Report"
+output: 
+  html_document:
+    toc: true
+    toc_depth: 2
+    theme: readable
+params:
+  data_path: "../Bank Case.csv"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+if (!requireNamespace("tidyverse", quietly = TRUE)) install.packages("tidyverse", repos = "https://cloud.r-project.org")
+if (!requireNamespace("readr", quietly = TRUE)) install.packages("readr", repos = "https://cloud.r-project.org")
+if (!requireNamespace("ggplot2", quietly = TRUE)) install.packages("ggplot2", repos = "https://cloud.r-project.org")
+if (!requireNamespace("scales", quietly = TRUE)) install.packages("scales", repos = "https://cloud.r-project.org")
+library(tidyverse)
+library(readr)
+library(ggplot2)
+library(scales)
+
+output_dir <- "../outputs"
+if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
+```
+
+## Data
+
+```{r}
+bank <- read_csv(params$data_path, show_col_types = FALSE) %>%
+  mutate(across(c(job, marital, education, default, housing, loan, contact, month, day_of_week, y), as.factor))
+
+overall_rate <- bank %>% summarize(rate = mean(y == "yes"))
+overall_rate
+```
+
+## Insight 1 – Subscription rate by job
+
+```{r}
+by_job <- bank %>% group_by(job) %>% summarize(rate = mean(y == "yes"), n = n()) %>% arrange(desc(rate))
+ggplot(by_job, aes(x = reorder(job, rate), y = rate, fill = job)) +
+  geom_col(show.legend = FALSE) +
+  coord_flip() +
+  scale_y_continuous(labels = percent_format()) +
+  labs(title = "Subscription Rate by Job", x = "Job", y = "Rate") +
+  theme_minimal()
+```
+
+## Insight 2 – Call duration vs success
+
+```{r}
+ggplot(bank, aes(x = duration, y = as.numeric(y == "yes"))) +
+  geom_smooth(method = "loess", se = TRUE, color = "steelblue") +
+  labs(title = "Call Duration vs Success Probability", x = "Duration (sec)", y = "Success Probability (smoothed)") +
+  theme_minimal()
+```
+
+## Insight 3 – Month and weekday effects
+
+```{r}
+by_month <- bank %>% group_by(month) %>% summarize(rate = mean(y == "yes"), n = n())
+ggplot(by_month, aes(month, rate, group = 1)) +
+  geom_line() + geom_point() +
+  scale_y_continuous(labels = percent_format()) +
+  labs(title = "Subscription Rate by Month", x = "Month", y = "Rate") +
+  theme_minimal()
+```
+
+```{r}
+by_dow <- bank %>% group_by(day_of_week) %>% summarize(rate = mean(y == "yes"), n = n())
+ggplot(by_dow, aes(day_of_week, rate, group = 1)) +
+  geom_line() + geom_point() +
+  scale_y_continuous(labels = percent_format()) +
+  labs(title = "Subscription Rate by Day of Week", x = "Day", y = "Rate") +
+  theme_minimal()
+```
+
+## Insight 4 – Risk flags (default, housing, loan)
+
+```{r}
+risk_long <- bank %>%
+  mutate(default_yes = default == "yes", housing_yes = housing == "yes", loan_yes = loan == "yes") %>%
+  select(y, default_yes, housing_yes, loan_yes) %>%
+  pivot_longer(cols = c(default_yes, housing_yes, loan_yes), names_to = "flag", values_to = "is_yes")
+
+risk_summary <- risk_long %>% group_by(flag, is_yes) %>% summarize(rate = mean(y == "yes"), n = n(), .groups = 'drop')
+ggplot(risk_summary %>% filter(is_yes %in% c(TRUE, FALSE)), aes(x = flag, y = rate, fill = is_yes)) +
+  geom_col(position = position_dodge(width = 0.7)) +
+  scale_y_continuous(labels = percent_format()) +
+  scale_fill_manual(values = c("gray70", "tomato"), name = "Flag is 'yes'") +
+  labs(title = "Subscription Rate by Risk Flags", x = "Flag", y = "Rate") +
+  theme_minimal()
+```
+
+## Insight 5 – Education level
+
+```{r}
+by_education <- bank %>% group_by(education) %>% summarize(rate = mean(y == "yes"), n = n()) %>% arrange(desc(rate))
+ggplot(by_education, aes(x = reorder(education, rate), y = rate, fill = education)) +
+  geom_col(show.legend = FALSE) +
+  coord_flip() +
+  scale_y_continuous(labels = percent_format()) +
+  labs(title = "Subscription Rate by Education", x = "Education", y = "Rate") +
+  theme_minimal()
+```
+
+## Takeaways
+
+- Longer call duration correlates with higher success probability (diminishing returns at extremes).
+- Certain jobs and education levels respond better—target accordingly.
+- Timing matters: some months and weekdays perform better—schedule campaigns to match.
+- Risk flags (existing loans/default) tend to have lower success—pre-qualify or tailor messaging.
+

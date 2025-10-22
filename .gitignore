@@ -1,0 +1,21 @@
+# R-related
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Outputs
+outputs/
+reports/*.html
+reports/*.pdf
+
+# Misc
+*.log
+*.tmp
+
